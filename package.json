@@ -1,0 +1,27 @@
+{
+  "name": "ekyc-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "eKYC Onbopo - Fullstack Monorepo",
+  "workspaces": [
+    "api",
+    "mobile"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=api",
+    "dev:mobile": "npm start --workspace=mobile",
+    "build:api": "npm run build --workspace=api",
+    "test:api": "npm run test --workspace=api",
+    "migration:generate": "npm run migration:generate --workspace=api",
+    "migration:run": "npm run migration:run --workspace=api",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\""
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.2.5"
+  }
+}
