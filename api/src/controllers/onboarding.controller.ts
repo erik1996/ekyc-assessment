@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { OnboardingSubmitDto } from '../dto/onboarding-submit.dto';
+import { VerificationProcessDto } from '../dto/verification-process.dto';
 import { OnboardingStatus } from '../entities/onboarding.entity';
 import { OnboardingService } from '../services/onboarding.service';
 
@@ -66,6 +67,25 @@ export class OnboardingController {
         ...details,
         reasons,
       },
+    });
+  };
+
+  /**
+   * Process verification status change endpoint
+   * POST /v1/verification/process
+   */
+  processVerification = async (req: Request, res: Response): Promise<void> => {
+    const processDto = req.body as VerificationProcessDto;
+
+    const onboarding = await this.onboardingService.processVerification(
+      processDto.refNumber,
+      processDto.status,
+    );
+
+    res.json({
+      status: onboarding.status,
+      updatedAt: onboarding.updatedAt.toISOString(),
+      refNumber: onboarding.refNumber,
     });
   };
 }

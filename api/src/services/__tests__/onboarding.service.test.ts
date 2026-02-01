@@ -26,6 +26,7 @@ describe('OnboardingService', () => {
   let mockFindOne: jest.Mock;
   let mockCreate: jest.Mock;
   let mockSave: jest.Mock;
+  let mockUpdateUserProfile: jest.Mock;
 
   const userId = 'user-123';
   const mockUser: User = {
@@ -103,13 +104,14 @@ describe('OnboardingService', () => {
     });
 
     // Mock UserService
+    mockUpdateUserProfile = jest.fn().mockResolvedValue({
+      ...mockUser,
+      fullName: onboardingData.profile.fullName,
+      dob: new Date(onboardingData.profile.dob),
+      nationality: onboardingData.profile.nationality,
+    });
     mockUserService = {
-      updateUserProfile: jest.fn().mockResolvedValue({
-        ...mockUser,
-        fullName: onboardingData.profile.fullName,
-        dob: new Date(onboardingData.profile.dob),
-        nationality: onboardingData.profile.nationality,
-      }),
+      updateUserProfile: mockUpdateUserProfile,
     } as any;
 
     (UserService.getInstance as jest.Mock) = jest.fn(() => mockUserService);
@@ -134,7 +136,7 @@ describe('OnboardingService', () => {
 
       // Assert
       expect(mockFindOne).toHaveBeenCalledWith({ where: { userId } });
-      expect(mockUserService.updateUserProfile).toHaveBeenCalledWith(userId, {
+      expect(mockUpdateUserProfile).toHaveBeenCalledWith(userId, {
         fullName: onboardingData.profile.fullName,
         dob: onboardingData.profile.dob,
         nationality: onboardingData.profile.nationality,
@@ -168,7 +170,7 @@ describe('OnboardingService', () => {
         ValidationError,
       );
       expect(mockFindOne).toHaveBeenCalledWith({ where: { userId } });
-      expect(mockUserService.updateUserProfile).not.toHaveBeenCalled();
+      expect(mockUpdateUserProfile).not.toHaveBeenCalled();
       expect(mockCreate).not.toHaveBeenCalled();
       expect(mockSave).not.toHaveBeenCalled();
     });
@@ -199,7 +201,7 @@ describe('OnboardingService', () => {
       await onboardingService.submitOnboarding(onboardingData);
 
       // Assert
-      expect(mockUserService.updateUserProfile).toHaveBeenCalledWith(userId, {
+      expect(mockUpdateUserProfile).toHaveBeenCalledWith(userId, {
         fullName: 'John Doe',
         dob: '1990-01-15',
         nationality: 'US',
@@ -258,13 +260,13 @@ describe('OnboardingService', () => {
     it('should propagate NotFoundError from UserService when user does not exist', async () => {
       // Arrange
       mockFindOne.mockResolvedValue(null);
-      mockUserService.updateUserProfile.mockRejectedValue(new NotFoundError('User not found'));
+      mockUpdateUserProfile.mockRejectedValue(new NotFoundError('User not found'));
 
       // Act & Assert
       await expect(onboardingService.submitOnboarding(onboardingData)).rejects.toThrow(
         NotFoundError,
       );
-      expect(mockUserService.updateUserProfile).toHaveBeenCalled();
+      expect(mockUpdateUserProfile).toHaveBeenCalled();
       expect(mockCreate).not.toHaveBeenCalled();
       expect(mockSave).not.toHaveBeenCalled();
     });

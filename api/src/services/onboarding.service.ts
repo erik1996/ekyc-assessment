@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config/database';
+import { isValidStatusTransition, STATUS_TRANSITIONS } from '../constants/statusTransitions';
 import { Onboarding, OnboardingStatus } from '../entities/onboarding.entity';
 import { ValidationError } from '../utils/errors';
 import { getLogger } from '../utils/logger';
@@ -121,5 +122,57 @@ export class OnboardingService {
     });
 
     return onboarding;
+  }
+
+  /**
+   * Process verification status change
+   * @param refNumber - Reference number of the onboarding application
+   * @param newStatus - New status to transition to
+   * @returns Updated onboarding entity
+   */
+  async processVerification(refNumber: string, newStatus: OnboardingStatus): Promise<Onboarding> {
+    // Find onboarding by reference number
+    const onboarding = await this.onboardingRepository.findOne({
+      where: { refNumber },
+    });
+
+    if (!onboarding) {
+      this.log.warn({ refNumber }, 'Onboarding not found for reference number');
+      throw new ValidationError('Onboarding application not found', {
+        refNumber: 'No onboarding application found with this reference number',
+      });
+    }
+
+    // Store current status for logging
+    const currentStatus = onboarding.status;
+
+    // Check if status transition is valid
+    if (!isValidStatusTransition(currentStatus, newStatus)) {
+      const allowedTransitions = STATUS_TRANSITIONS[currentStatus] || [];
+      this.log.warn(
+        { refNumber, currentStatus, newStatus, allowedTransitions },
+        'Invalid status transition attempted',
+      );
+      throw new ValidationError(
+        `Cannot transition from ${currentStatus} to ${newStatus}. Allowed transitions: ${allowedTransitions.join(', ') || 'none'}`,
+        {
+          status: `Invalid status transition. Current status: ${currentStatus}. Allowed: ${allowedTransitions.join(', ') || 'none'}`,
+        },
+      );
+    }
+
+    // Update status
+    onboarding.status = newStatus;
+    onboarding.updatedAt = new Date();
+
+    // Save to database
+    const updatedOnboarding = await this.onboardingRepository.save(onboarding);
+
+    this.log.info(
+      { refNumber, oldStatus: currentStatus, newStatus, onboardingId: updatedOnboarding.id },
+      'Verification status updated successfully',
+    );
+
+    return updatedOnboarding;
   }
 }
