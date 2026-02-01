@@ -4,7 +4,6 @@
 - Monorepo: api/ (Express) and mobile/ (Expo React Native)
 - Language: TypeScript (strict mode)
 
-
 ---
 # GENERAL RULES
 ---
@@ -16,248 +15,93 @@
 - No console.log in production (use logger)
 - Meaningful variable names
 - Single responsibility functions
+- Prefer nullish coalescing (`??`) over logical OR (`||`)
+- Use explicit return types for functions
+- Avoid `any` type; use `unknown` when type is truly unknown
 
 ## Security
 - Never expose sensitive data in logs or responses
 - Validate all inputs (client AND server)
 - Use secure storage for tokens
 - Handle token expiry gracefully
-
----
-# BACKEND (api/)
----
-
-## Backend Tech Stack
-- Express.js 5.x
-- TypeORM with PostgreSQL
-- Stateless JWT authentication (access + refresh tokens)
-- class-validator + class-transformer for DTOs
-- Pino for structured logging
-- bcrypt for password hashing
-- UUID for IDs and request tracking
-
-## Backend Architecture
-- Layered: Routes → Controllers → Services → Entities
-- Singleton pattern for services
-- Repository pattern via TypeORM
-
-## API Contracts
-Base URL: /v1
-
-### Error Format (ALL non-2xx responses)
-{
-  "error": {
-    "code": "ERROR_CODE",
-    "message": "Human readable message",
-    "details": { "fieldErrors": { "field.path": "Error message" } }
-  }
-}
-
-### Error Codes
-- VALIDATION_ERROR (400)
-- INVALID_CREDENTIALS (401)
-- TOKEN_EXPIRED (401)
-- TOKEN_INVALID (401)
-- UNAUTHORIZED (401)
-- NOT_FOUND (404)
-- INTERNAL_ERROR (500)
-
-### Endpoints
-- POST /v1/auth/login → { user: { id, email, fullName }, session: { accessToken, refreshToken, expiresAt } }
-- POST /v1/auth/refresh → { session: { accessToken, refreshToken, expiresAt } }
-- GET /v1/me → { id, email, fullName }
-- POST /v1/onboarding/submit → { submissionId, status: "RECEIVED" }
-- GET /v1/verification/status → { status, updatedAt, details: { reasons: [] } }
-- POST /v1/verification/process → { status, updatedAt }
-
-### Verification Status Enum
-NOT_STARTED | IN_PROGRESS | MANUAL_REVIEW | APPROVED | REJECTED
-
-### Valid Status Transitions
-- NOT_STARTED → IN_PROGRESS (on submission)
-- IN_PROGRESS → MANUAL_REVIEW
-- MANUAL_REVIEW → APPROVED
-- MANUAL_REVIEW → REJECTED
-
-## Backend Security Rules
-- Never log tokens, passwords, or PII
-- Never return passwordHash in responses
-- No stack traces in production errors
-- Validate all inputs with DTOs
-- Use parameterized queries (TypeORM handles this)
-
----
-# MOBILE (mobile/)
----
-
-## Mobile Tech Stack
-- Expo SDK 54 + React Native
-- React Navigation 7.x (Stack + Tab navigators)
-- Zustand for client state (persisted)
-- React Query (TanStack Query) for server state
-- React Hook Form + Zod for forms
-- Axios for HTTP with interceptors
-- Expo SecureStore for tokens (encrypted)
-- AsyncStorage for non-sensitive data
-
-## Mobile Architecture
-App.tsx
-├── QueryClientProvider
-├── StatusBar (theme-aware)
-└── AppNavigator
-    └── Stack Navigator
-        ├── LoginScreen (unauthenticated)
-        └── Tab Navigator (authenticated)
-            ├── Home Tab → HomeScreen
-            ├── Onboarding Tab → OnboardingScreen
-            └── Settings Tab → SettingsScreen
-
-## Zustand Stores
-
-### authStore
-- State: status, user, session, userProfile
-- Status enum: 'logged_out' | 'logging_in' | 'logged_in' | 'refreshing' | 'expired'
-- Actions: login(), logout(), refreshSession(), initialize()
-- Persisted to AsyncStorage
-- Tokens stored in SecureStore (encrypted)
-
-### onboardingStore
-- State: draft, currentStep
-- Actions: updateDraft(), nextStep(), previousStep(), clearDraft()
-- Persisted to AsyncStorage
-- Auto-saves as user types
-- Cleared only on successful submission
-
-### themeStore
-- State: theme ('light' | 'dark')
-- Persisted to AsyncStorage
-
-## React Query Configuration
-- Stale time: 30 seconds
-- GC time: 5 minutes
-- Retry: 1 attempt (no retry on 4xx)
-- Refetch on reconnect: enabled
-
-## Storage Keys
-STORAGE_KEYS = {
-  SESSION: 'session',        // SecureStore (encrypted)
-  AUTH: 'auth',              // AsyncStorage
-  ONBOARDING: 'onboarding',  // AsyncStorage
-  THEME: 'theme'             // AsyncStorage
-}
-
-## API Client (Singleton)
-- Axios instance with base URL
-- Request interceptor: adds X-Request-ID header, Authorization bearer token
-- Response interceptor: handles 401 → attempt token refresh → retry original request
-- Prevents infinite refresh loops
-- Logs out on refresh failure
-
-## Authentication Flow
-1. User enters email/password
-2. React Hook Form validates (Zod schema)
-3. useLogin() mutation called
-4. authStore.login() executes POST /v1/auth/login
-5. Session saved to SecureStore (encrypted)
-6. API client configured with access token
-7. User data loaded from /v1/me
-8. Auth state updated → Navigation redirects to Home
-
-## Token Refresh Flow
-Request → 401 Unauthorized
-  → Check if refresh token exists
-  → POST /v1/auth/refresh
-  → New access token received
-  → Update API client headers
-  → Retry original request
-  → Logout on refresh failure
-
-## Onboarding Flow
-
-### Multi-Step Structure
-OnboardingScreen (Container)
-├── Stepper Component (progress indicator)
-├── Step Components:
-│   ├── ProfileStep (Step 1): fullName, dateOfBirth, nationality
-│   ├── DocumentStep (Step 2): documentType, documentNumber
-│   ├── AddressStep (Step 3): addressLine1, city, country
-│   ├── ConsentsStep (Step 4): termsAccepted
-│   └── ReviewStep (Step 5): summary + submit
-└── Navigation Buttons (Back/Next/Submit)
-
-### Form Validation (Zod Schemas)
-- profileSchema → ProfileStep
-- documentSchema → DocumentStep
-- addressSchema → AddressStep
-- consentsSchema → ConsentsStep
-- onboardingDraftSchema → Complete validation on submit
-
-### Draft Persistence
-- Auto-save to Zustand store on every change
-- Persisted to AsyncStorage
-- Survives app restarts
-- Cleared ONLY on successful submission
-
-### Submission Flow
-1. User completes all steps
-2. Clicks "Submit" on Review step
-3. Full draft validated (onboardingDraftSchema)
-4. POST /v1/onboarding/submit
-5. On success:
-   - Clear draft from store
-   - Clear AsyncStorage
-   - Reset to step 1
-   - Invalidate verification status query
-6. Status changes to IN_PROGRESS
-
-## Verification Status Polling
-- Poll every 5 seconds when status is IN_PROGRESS or MANUAL_REVIEW
-- Stop polling for terminal states: APPROVED, REJECTED, NOT_STARTED
-- Uses React Query refetchInterval with conditional logic
-
-## Custom Hooks
-- useAuth() — authentication operations
-- useOnboarding() — onboarding operations
-- useOnboardingForm() — form-draft synchronization
-- useTheme() — theme access
-- useSessionCheck() — session validation
-- useLogin() — login mutation
-- useVerificationStatus() — status query with polling
+- Never log passwords, tokens, or PII
+- Use parameterized queries (prevent SQL injection)
+- Sanitize user inputs before processing
 
 ## Error Handling
-- API errors caught by Axios interceptor
-- Transform to ApiErrorResponse type
-- getUserFriendlyErrorMessage() for display
-- Validation errors shown on input fields
-- Auth errors shown on login screen
-- Network errors trigger retry logic
 
-## Theme System
-- Light/Dark mode support
-- Persisted preference in AsyncStorage
-- Theme-aware navigation styling
-- useTheme() hook for access
-- Token-based: colors, spacing, typography
+### Error Codes (Standard Across All Layers)
+- `VALIDATION_ERROR` (400) - Input validation failed
+- `INVALID_CREDENTIALS` (401) - Authentication failed
+- `TOKEN_EXPIRED` (401) - Access token expired
+- `TOKEN_INVALID` (401) - Invalid or malformed token
+- `UNAUTHORIZED` (401) - User not authorized for action
+- `NOT_FOUND` (404) - Resource not found
+- `INTERNAL_ERROR` (500) - Server/internal error
 
-## Component Patterns
-- Reusable: Button, Input, Stepper
-- Consistent styling with StyleSheet.create
-- Type-safe props
-- Theme-aware colors
+### Error Response Format
+All error responses must follow this structure:
+```typescript
+{
+  error: {
+    code: ErrorCode;
+    message: string; // Human-readable message
+    details?: {
+      fieldErrors?: Record<string, string>;
+      [key: string]: unknown;
+    };
+  }
+}
+```
 
-## Mobile Folder Structure
-mobile/src/
-├── components/          # Reusable UI components
-├── screens/
-│   ├── auth/            # LoginScreen
-│   ├── main/            # HomeScreen, SettingsScreen
-│   └── onboarding/      # OnboardingScreen, step components
-├── navigation/          # AppNavigator, types
-├── stores/              # Zustand stores
-├── hooks/               # Custom hooks
-├── services/            # API client, API services
-├── utils/               # Helpers, error handling
-├── types/               # TypeScript types
-├── constants/           # Storage keys, etc.
-└── theme/               # Colors, spacing, typography
+### Error Handling Best Practices
+- Always use try/catch blocks for async operations
+- Provide user-friendly error messages
+- Log errors with context (request ID, user ID, etc.)
+- Never expose stack traces in production
+- Map technical errors to user-friendly messages
+- Handle network errors gracefully
+- Validate errors before accessing properties
 
+## API Design
+- Use RESTful conventions
+- Version APIs (e.g., `/v1/`)
+- Include request ID in all requests
+- Use consistent naming (camelCase for JSON)
+- Return appropriate HTTP status codes
+- Document API contracts clearly
+
+## State Management
+- Use centralized state management for global state
+- Persist critical state (auth, theme, drafts)
+- Clear state on logout/cleanup
+- Avoid prop drilling; use context or state management
+- Keep state minimal and normalized
+
+## Data Validation
+- Validate on both client and server
+- Use schema validation (Zod, class-validator)
+- Provide clear validation error messages
+- Validate early (on input, not on submit)
+- Sanitize data before storage
+
+## Performance
+- Use memoization for expensive computations
+- Lazy load components when possible
+- Optimize images and assets
+- Cache API responses appropriately
+- Avoid unnecessary re-renders
+
+## Testing
+- Write unit tests for business logic
+- Test error cases and edge cases
+- Mock external dependencies
+- Keep tests isolated and independent
+- Use meaningful test descriptions
+
+## Documentation
+- Document complex logic with comments
+- Use JSDoc for public APIs
+- Keep README updated
+- Document environment variables
+- Include examples in documentation
